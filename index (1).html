@@ -1,0 +1,265 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#1f4d3a">
+<title>30-Day Wellness Tracker</title>
+<style>
+:root{--cream:#faf6ec;--green:#1f4d3a;--gold:#b0903d;--ink:#22302a;--muted:#66746c;--card:#fffdf7;--line:#e8dfc8}
+*{box-sizing:border-box}
+body{margin:0;background:var(--cream);color:var(--ink);font:16px/1.5 system-ui,Roboto,sans-serif;padding-bottom:30px}
+header{background:var(--green);color:#fff;padding:16px;border-bottom:4px solid var(--gold)}
+h1{margin:0;font:600 22px Georgia,serif}
+.wrap{max-width:720px;margin:auto;padding:0 12px}
+.datebar{display:flex;gap:8px;margin-top:10px}
+.datebar input{flex:1;min-width:0}
+nav{position:sticky;top:0;z-index:2;background:var(--cream);border-bottom:1px solid var(--line);display:flex;overflow-x:auto;gap:6px;padding:8px}
+nav button{white-space:nowrap}
+button,.btn{font:inherit;min-height:44px;padding:8px 14px;border-radius:10px;border:1px solid var(--gold);background:var(--card);color:var(--green);cursor:pointer}
+button.on{background:var(--green);color:#fff;border-color:var(--green)}
+section{display:none}section.on{display:block}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-top:12px}
+h2{font:600 19px Georgia,serif;color:var(--green);margin:18px 0 0}
+h3{margin:0 0 8px;font-size:16px;color:var(--green);border-left:3px solid var(--gold);padding-left:8px}
+label{display:block;font-size:14px;color:var(--muted);margin-top:10px}
+input,textarea,select{width:100%;font:inherit;color:var(--ink);background:#fff;border:1px solid var(--line);border-radius:8px;padding:9px;min-height:44px}
+textarea{min-height:64px;resize:vertical}
+.chk{display:flex;gap:10px;align-items:center;color:var(--ink);font-size:15px;min-height:44px;margin:0}
+.chk input{width:24px;height:24px;min-height:0;flex:none;accent-color:var(--green)}
+.hint{font-size:13px;color:var(--muted);margin:6px 0 0}
+.warn{background:#fbf0d4;border:1px solid var(--gold);border-radius:10px;padding:10px;font-size:14px;margin-top:10px}
+.bar{height:12px;background:var(--line);border-radius:9px;overflow:hidden;margin:6px 0}
+.bar i{display:block;height:100%;background:linear-gradient(90deg,var(--green),var(--gold))}
+.big{font:600 34px Georgia,serif;color:var(--green)}
+.grid{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
+.stat{border:1px solid var(--line);border-radius:10px;padding:8px;font-size:13px;color:var(--muted)}
+.stat b{display:block;font-size:19px;color:var(--ink)}
+.glasses{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.glass{padding:8px 0;font-size:12px}
+.glass span{display:block;width:30px;height:38px;margin:0 auto 4px;border:2px solid var(--green);border-top:0;border-radius:0 0 9px 9px}
+.glass.on span{background:linear-gradient(transparent 22%,#8fc7dc 22%);border-color:#fff}
+table{width:100%;border-collapse:collapse;font-size:13px}
+td,th{border-bottom:1px solid var(--line);padding:6px 3px;text-align:left}
+td button{min-height:36px;padding:4px 8px}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+#printArea{display:none}
+@media print{
+ header,nav,main{display:none!important}
+ body{background:#fff;font-size:12px}
+ #printArea{display:block;padding:0 10px}
+}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+ <h1>30-Day Diet &amp; Wellness Tracker</h1>
+ <div class="datebar">
+  <button id="prev" aria-label="Previous day">‹</button>
+  <input type="date" id="date">
+  <button id="next" aria-label="Next day">›</button>
+  <button id="today">Aaj</button>
+ </div>
+</div></header>
+<nav class="wrap" id="nav"></nav>
+<main class="wrap">
+ <div class="warn" id="storeWarn" hidden><b>Data save nahi ho raha.</b> Is tarah file kholne par browser storage band hai. Entries band karte hi mit sakti hain. File ko website link (Netlify) se kholiye.</div>
+ <section id="s0"></section><section id="s1"></section><section id="s2"></section><section id="s3"></section><section id="s4"></section><section id="s5"></section><section id="s6"></section>
+</main>
+<div id="printArea"></div>
+<script>
+"use strict";
+const KEY="wellness30_v1";
+const TABS=["Dashboard","Diet","Water","Nutrition","Sleep","Check-in","30 Days"];
+const $=s=>document.querySelector(s);
+const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const iso=d=>d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
+const parse=s=>{const[a,b,c]=s.split("-").map(Number);return new Date(a,b-1,c)};
+const addDays=(s,n)=>{const d=parse(s);d.setDate(d.getDate()+n);return iso(d)};
+
+let canStore=true,db={start:iso(new Date()),target:8,goal:"80",days:{}};
+try{
+ localStorage.setItem(KEY+"_t","1");localStorage.removeItem(KEY+"_t");
+ const raw=localStorage.getItem(KEY);
+ if(raw)db=Object.assign(db,JSON.parse(raw));
+}catch(e){canStore=false}
+let date=iso(new Date()),tab=0;
+function save(){try{localStorage.setItem(KEY,JSON.stringify(db));}catch(e){canStore=false}$("#storeWarn").hidden=canStore}
+const view=d=>db.days[d]||{};
+const day=()=>db.days[date]||(db.days[date]={});
+
+const MEALS=[
+ {id:"b",name:"Breakfast",time:"10:00–11:00 AM",protein:true,ideas:"Besan chilla + paneer; 2 eggs + roti; oats in milk + almonds; poha with peanuts + a glass of milk; sprouts chaat (amchur, bina lemon)."},
+ {id:"m",name:"Midday snack",time:"Breakfast ke baad",ideas:"Guava, papaya, apple ya seasonal fruit; thode almonds/walnuts; roasted chana; ek glass milk."},
+ {id:"e",name:"Evening snack",time:"5:00–6:00 PM",ideas:"Roasted chana ya makhana; boiled egg; sprouts; peanut + fruit; milk; vegetable besan chilla."},
+ {id:"d",name:"Dinner",time:"7:00–8:00 PM",protein:true,veg:true,ideas:"Roti + dal + green sabzi; rice + rajma/chana + salad; chicken ya fish + roti + sabzi; paneer-vegetable + roti."}
+];
+const GROUPS=[
+ ["Skin nourishment",[["sk_p","Protein liya (dal, egg, chicken, fish, paneer, milk)"],["sk_c","Vitamin C: amla, guava, orange, tomato, capsicum"],["sk_v","Rang-birangi sabzi aur fruit"],["sk_f","Healthy fats: nuts, til, alsi, fish"],["sk_h","Din bhar hydration ka dhyan rakha"]]],
+ ["Bone health",[["bn_c","Calcium food: milk, paneer, ragi, til"],["bn_m","Milk ya suitable alternative"],["bn_p","Protein liya"],["bn_s","Vitamin D / dhoop routine (agar aapke liye theek ho)",true]]],
+ ["Muscle health",[["mu_b","Breakfast me protein"],["mu_d","Dinner me protein"],["mu_e","Din me pet bhar, kaafi khana khaya"],["mu_s","Protein wala snack"],["mu_a","Strength / mobility, apni capacity ke hisaab se",true]]]
+];
+
+function sleepInfo(r){
+ const f=r.f||{};let dur=null,ok=null;
+ if(f.bed){const h=+f.bed.split(":")[0];ok=h>=18}
+ if(f.bed&&f.wake){const m=t=>{const[h,n]=t.split(":").map(Number);return h*60+n};dur=(m(f.wake)-m(f.bed)+1440)%1440}
+ return{dur,ok,text:dur===null?"—":Math.floor(dur/60)+"h "+dur%60+"m"};
+}
+function water(r){
+ const t=r.target||db.target,w=r.water||[];
+ const n=w.slice(0,t).filter(Boolean).length;
+ return{t,n,pct:Math.round(n/t*100)};
+}
+function parts(r){
+ const c=r.c||{},f=r.f||{},has=k=>String(f[k]||"").trim()?1:0;
+ const mealList=[c.isab?1:0,has("b_food"),c.b_pro?1:0,has("m_food"),has("e_food"),has("d_food"),c.d_pro?1:0,c.d_veg?1:0];
+ const nut=GROUPS.flatMap(g=>g[1]).filter(i=>!i[2]).map(i=>c[i[0]]?1:0);
+ const sum=a=>a.reduce((x,y)=>x+y,0);
+ const chk=["energy","skin","squal","knee","back","ankle","stiff","act"].filter(k=>has(k)).length;
+ return{
+  "Diet":[sum(mealList),mealList.length],
+  "Water":[water(r).pct/100,1],
+  "Nutrition":[sum(nut),nut.length],
+  "Sleep before 12":[sleepInfo(r).ok?1:0,1],
+  "Check-in":[chk,8]
+ };
+}
+const pct=p=>Math.round(p[0]/p[1]*100);
+const score=r=>{const v=Object.values(parts(r));return Math.round(v.reduce((a,p)=>a+p[0]/p[1],0)/v.length*100)};
+const bar=n=>`<div class="bar" role="progressbar" aria-valuenow="${n}" aria-valuemin="0" aria-valuemax="100"><i style="width:${n}%"></i></div>`;
+
+const chk=(k,t)=>`<label class="chk"><input type="checkbox" data-c="${k}" ${(view(date).c||{})[k]?"checked":""}>${t}</label>`;
+const val=k=>esc((view(date).f||{})[k]);
+const field=(k,t,type="text",extra="")=>`<label>${t}<input type="${type}" data-f="${k}" value="${val(k)}" ${extra}></label>`;
+const area=(k,t,ph="")=>`<label>${t}<textarea data-f="${k}" placeholder="${ph}">${val(k)}</textarea></label>`;
+const select=(k,t,opts)=>`<label>${t}<select data-f="${k}"><option value="">— chunein —</option>${opts.map(o=>`<option ${val(k)===String(o)?"selected":""}>${o}</option>`).join("")}</select></label>`;
+
+const render=[
+()=>{const r=view(date),w=water(r),s=sleepInfo(r),f=r.f||{};
+ return `<h2>Today's Dashboard</h2>
+ <div class="card"><div class="big">${score(r)}%</div>Daily completion${bar(score(r))}
+ ${Object.entries(parts(r)).map(([n,p])=>`<div>${n}: <b>${pct(p)}%</b>${bar(pct(p))}</div>`).join("")}
+ <p class="hint">Ye sirf logging aur aadat ka score hai, sehat ka medical score nahi. Paanchon hisson ka barabar weight hai.</p></div>
+ <div class="card grid">
+  <div class="stat">Water<b>${w.n} / ${w.t}</b></div>
+  <div class="stat">Neend<b>${s.text}</b></div>
+  <div class="stat">Energy<b>${esc(f.energy||"—")} / 5</b></div>
+  <div class="stat">Weight goal<b>${esc(db.goal||"—")} kg</b></div>
+ </div>
+ <div class="card"><h3>Is din ka record</h3><div class="row">
+  <button data-a="print">Print / Save PDF</button><button data-a="resetDay">Reset this day</button></div></div>`},
+()=>`<h2>Daily Diet Tracker</h2>
+ <div class="card"><h3>Fajr ke baad</h3>${chk("warm","1–2 glass garam paani")}${chk("isab","Isabgol (1 tbsp) liya")}
+ <div class="warn"><b>Isabgol safety:</b> kam se kam ek poora glass paani ke saath, turant piyein. Sookha kabhi na niglein. Dawaon se gap rakhein (aam taur par 2 ghante, apne pharmacist/doctor se confirm karein). Lene ke turant baad na letein. Nigalne me dikkat, aant me rukawat, ya kidney/heart ki wajah se paani ki limit ho to pehle doctor se poochhein. Saans lene me dikkat, chest pain ya gale me atakna ho to turant medical help lein.</div></div>
+ ${MEALS.map(m=>`<div class="card"><h3>${m.name} · ${m.time}</h3>
+  ${field(m.id+"_time","Time","time")}${area(m.id+"_food","Food name")}${field(m.id+"_qty","Portion / quantity","text",'placeholder="jaise 2 roti, 1 katori dal"')}
+  ${field(m.id+"_prot","Protein source")}${field(m.id+"_veg","Vegetables / fruits")}${field(m.id+"_note","Notes")}
+  ${m.protein?chk(m.id+"_pro","Is meal me protein tha"):""}${m.veg?chk(m.id+"_veg","Is meal me sabzi thi"):""}
+  <p class="hint"><b>Ideas:</b> ${m.ideas}</p></div>`).join("")}
+ <div class="card"><p class="hint">Dahi/chaas aur lemon is plan me nahi hain. Koi calorie cut ya fixed protein target nahi diya gaya: ye aapki health, activity aur test reports par depend karta hai. Zaroorat ho to doctor ya dietitian se poochhein.</p></div>`,
+()=>{const r=view(date),w=water(r);
+ return `<h2>Water Tracker</h2><div class="card">
+ <div class="glasses">${Array.from({length:w.t},(_,i)=>{const on=(r.water||[])[i];return `<button class="glass ${on?"on":""}" data-g="${i}" aria-pressed="${!!on}"><span></span>Glass ${i+1}</button>`}).join("")}</div>
+ <p><b>${w.n}</b> complete · <b>${w.t-w.n}</b> baaki · <b>${w.pct}%</b></p>${bar(w.pct)}
+ <label>Mera daily target (glasses)<input type="number" id="target" min="1" max="20" value="${w.t}"></label>
+ <p class="hint">8 glass ek tracking goal hai, medical order nahi. Doctor ne fluid limit ya alag amount bataya ho to wahi number likhein. Ye is din aur aage ke naye dino par lagega. Isabgol wala paani bhi total me gin sakti hain.</p></div>`},
+()=>`<h2>Skin, Bones &amp; Muscles</h2>
+ ${GROUPS.map(g=>`<div class="card"><h3>${g[0]}</h3>${g[1].map(i=>chk(i[0],i[1]+(i[2]?" <small>(optional)</small>":""))).join("")}</div>`).join("")}
+ <div class="card"><h3>Supplements</h3>${field("supp","Sirf doctor ke bataye hue supplements likhein")}
+ <p class="hint">Vitamin D, calcium ya B12 ki zaroorat blood test aur doctor ki salah se tay hoti hai.</p></div>`,
+()=>{const s=sleepInfo(view(date));
+ return `<h2>Sleep Tracker</h2><div class="card">
+ <p class="hint">Subah bharein: <b>pichhli raat</b> kab soyin aur <b>aaj</b> kab uthin. Target: 12 baje se pehle.</p>
+ ${field("bed","Bedtime (pichhli raat)","time")}${field("wake","Wake-up time","time")}
+ <p>Approx neend: <b>${s.text}</b><br>Before-midnight target: <b>${s.ok===null?"—":s.ok?"Poora hua ✓":"Is baar nahi"}</b></p>
+ <p class="hint">Fajr ke baad dobara soyi hon to wo time is total me nahi judta; Notes me likh sakti hain.</p></div>`},
+()=>{const n=(a,b)=>Array.from({length:b-a+1},(_,i)=>a+i);
+ return `<h2>Daily Health Check-in</h2><div class="card">
+ ${select("energy","Energy level (1 kam – 5 achha)",n(1,5))}${select("skin","Skin condition (1 kharab – 5 achhi)",n(1,5))}${select("squal","Sleep quality (1 kharab – 5 achhi)",n(1,5))}
+ ${select("knee","Knee discomfort (0 = nahi, 10 = bahut)",n(0,10))}${select("back","Back discomfort",n(0,10))}${select("ankle","Ankle discomfort",n(0,10))}${select("stiff","General body stiffness",n(0,10))}
+ ${select("act","Physical activity / mobility ki?",["Yes","No"])}${field("weight","Weight kg (optional, hafte me ek baar kaafi hai)","number",'step="0.1" min="0"')}
+ ${area("notes","Aaj kaisa mehsoos hua?")}
+ <div class="warn">Khana dard ka ilaaj nahi hai. Dard lagataar rahe, badhe, sujan, sunnapan, kamzori ho ya chalna mushkil ho to doctor ko dikhayein.</div></div>`},
+()=>{const rows=Array.from({length:30},(_,i)=>{const d=addDays(db.start,i);return{i,d,r:db.days[d]}});
+ const used=rows.filter(x=>x.r);
+ const avg=fn=>{const a=used.map(x=>fn(x.r)).filter(v=>v!==null&&v!==undefined&&v!=="").map(Number);return a.length?(a.reduce((p,q)=>p+q,0)/a.length).toFixed(1):"—"};
+ const g=k=>avg(r=>(r.f||{})[k]);
+ const slept=avg(r=>{const d=sleepInfo(r).dur;return d===null?null:d/60});
+ const weights=used.filter(x=>(x.r.f||{}).weight);
+ const stats=[["Days logged",used.length+" / 30"],["Avg completion",avg(score)+"%"],["Avg water (glasses)",avg(r=>water(r).n)],["Avg neend (hours)",slept],["12 se pehle soyin",used.filter(x=>sleepInfo(x.r).ok).length+" din"],["Isabgol liya",used.filter(x=>(x.r.c||{}).isab).length+" din"],["Activity ki",used.filter(x=>(x.r.f||{}).act==="Yes").length+" din"],["Latest weight",weights.length?esc(weights.at(-1).r.f.weight)+" kg":"—"],["Avg energy /5",g("energy")],["Avg skin /5",g("skin")],["Avg sleep quality /5",g("squal")],["Avg knee /10",g("knee")],["Avg back /10",g("back")],["Avg ankle /10",g("ankle")],["Avg stiffness /10",g("stiff")]];
+ return `<h2>30-Day Progress Report</h2>
+ <div class="card"><label>Day 1 ki date<input type="date" id="start" value="${db.start}"></label>
+ <label>Weight goal (kg)<input type="number" id="goal" step="0.1" value="${esc(db.goal)}"></label></div>
+ <div class="card grid">${stats.map(s=>`<div class="stat">${s[0]}<b>${s[1]}</b></div>`).join("")}</div>
+ <div class="card"><table><tr><th>Day</th><th>Date</th><th>Done</th><th>Water</th><th>Sleep</th></tr>
+ ${rows.map(x=>`<tr><td>${x.i+1}</td><td><button data-d="${x.d}">${parse(x.d).toLocaleDateString("en-IN",{day:"numeric",month:"short"})}</button></td><td>${x.r?score(x.r)+"%":"—"}</td><td>${x.r?water(x.r).n:"—"}</td><td>${x.r?sleepInfo(x.r).text:"—"}</td></tr>`).join("")}</table></div>
+ <div class="card"><h3>Backup</h3><p class="hint">Har hafte backup lein.</p><div class="row">
+ <button data-a="export">Download backup</button><label class="btn" style="margin:0">Restore backup<input type="file" id="file" accept=".json,application/json" hidden></label></div>
+ <h3 style="margin-top:16px">Reset</h3><button data-a="resetAll">Reset all records</button></div>`}
+];
+
+function draw(){
+ $("#date").value=date;
+ $("#nav").innerHTML=TABS.map((t,i)=>`<button data-t="${i}" class="${i===tab?"on":""}">${t}</button>`).join("");
+ render.forEach((fn,i)=>{const s=$("#s"+i);s.className=i===tab?"on":"";s.innerHTML=i===tab?fn():""});
+ $("#storeWarn").hidden=canStore;
+}
+function buildPrint(){
+ const r=view(date),f=r.f||{},c=r.c||{},w=water(r),s=sleepInfo(r);
+ const row=(a,b)=>`<tr><th>${a}</th><td>${b}</td></tr>`;
+ const yn=v=>v?"Yes":"No";
+ $("#printArea").innerHTML=`<h2>Daily Wellness Record — ${date}</h2><table>
+ ${row("Completion",score(r)+"%")}${row("Warm water / Isabgol",yn(c.warm)+" / "+yn(c.isab))}
+ ${MEALS.map(m=>row(m.name,["time","food","qty","prot","veg","note"].map(k=>esc(f[m.id+"_"+k])).filter(Boolean).join(" · ")||"—")).join("")}
+ ${row("Water",w.n+" / "+w.t+" glasses")}
+ ${GROUPS.map(g=>row(g[0],g[1].filter(i=>c[i[0]]).map(i=>i[1]).join("; ")||"—")).join("")}
+ ${row("Supplements",esc(f.supp)||"—")}
+ ${row("Sleep",esc(f.bed||"—")+" to "+esc(f.wake||"—")+" ("+s.text+")")}
+ ${[["energy","Energy /5"],["skin","Skin /5"],["squal","Sleep quality /5"],["knee","Knee /10"],["back","Back /10"],["ankle","Ankle /10"],["stiff","Stiffness /10"],["act","Activity"],["weight","Weight kg"],["notes","Notes"]].map(([k,t])=>row(t,esc(f[k])||"—")).join("")}</table>`;
+}
+window.addEventListener("beforeprint",buildPrint);
+
+document.addEventListener("click",e=>{
+ const b=e.target.closest("button");if(!b)return;
+ const d=b.dataset;
+ if(b.id==="prev"){date=addDays(date,-1)}
+ else if(b.id==="next"){date=addDays(date,1)}
+ else if(b.id==="today"){date=iso(new Date())}
+ else if(d.t!==undefined){tab=+d.t;scrollTo(0,0)}
+ else if(d.d){date=d.d;tab=0;scrollTo(0,0)}
+ else if(d.g!==undefined){const r=day();r.target=r.target||db.target;r.water=r.water||[];r.water[+d.g]=!r.water[+d.g];save()}
+ else if(d.a==="print"){buildPrint();window.print();return}
+ else if(d.a==="resetDay"){if(!confirm(date+" ka poora record delete karein? Ye wapas nahi aayega."))return;delete db.days[date];save()}
+ else if(d.a==="resetAll"){if(!confirm("SAARE dino ka data delete karein? Pehle backup le lein."))return;db={start:iso(new Date()),target:8,goal:"80",days:{}};date=db.start;save()}
+ else if(d.a==="export"){const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify(db)],{type:"application/json"}));a.download="wellness-backup-"+iso(new Date())+".json";document.body.appendChild(a);a.click();a.remove();return}
+ draw();
+});
+document.addEventListener("input",e=>{
+ const t=e.target;
+ if(t.dataset.f){const r=day();r.f=r.f||{};r.f[t.dataset.f]=t.value;save()}
+});
+document.addEventListener("change",e=>{
+ const t=e.target;
+ if(t.dataset.c){const r=day();r.c=r.c||{};r.c[t.dataset.c]=t.checked;save()}
+ else if(t.id==="date"){if(t.value){date=t.value;draw()}}
+ else if(t.id==="start"){if(t.value){db.start=t.value;save();draw()}}
+ else if(t.id==="goal"){db.goal=t.value;save()}
+ else if(t.id==="target"){const n=Math.min(20,Math.max(1,parseInt(t.value,10)||8));db.target=n;day().target=n;save();draw()}
+ else if(t.id==="file"&&t.files[0]){
+  const rd=new FileReader();
+  rd.onload=()=>{try{
+   const x=JSON.parse(rd.result);
+   if(!x||typeof x.days!=="object"||!x.days)throw 0;
+   if(!confirm("Backup restore karein? Same date wale records backup se badal jayenge."))return;
+   db={start:x.start||db.start,target:+x.target||8,goal:x.goal??db.goal,days:Object.assign({},db.days,x.days)};
+   save();draw();alert("Restore ho gaya.");
+  }catch(err){alert("Ye sahi backup file nahi hai.")}};
+  rd.readAsText(t.files[0]);
+ }
+ else if(t.dataset.f==="bed"||t.dataset.f==="wake")draw();
+});
+draw();
+</script>
+</body>
+</html>
